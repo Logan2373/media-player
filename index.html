@@ -24,9 +24,10 @@ nav{display:flex;gap:8px;padding:0 20px}nav button.on{background:var(--acc);bord
 #seek{width:100%;accent-color:var(--acc)}#vol{width:90px;accent-color:var(--acc2)}#big{width:56px;height:56px;border-radius:50%;font-size:20px}
 #tm{display:flex;justify-content:space-between;color:var(--mu);font-size:13px}#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--acc);padding:10px 18px;border-radius:20px;display:none;z-index:20}
 select{background:var(--card);color:var(--tx);border:1px solid #2a2f55;border-radius:10px;padding:8px}
+.ud{background:var(--card);color:var(--tx);border:1px solid var(--acc);border-radius:16px;padding:18px;width:min(92vw,420px)}.ud::backdrop{background:#000a}.ud input{width:100%;padding:10px;margin:6px 0;background:#0e1020;color:var(--tx);border:1px solid #2a2f55;border-radius:8px}.us{color:var(--mu);font-size:13px;margin:4px 0;word-break:break-word}.ud p{margin:4px 0}
 </style></head><body>
 <header><h1>🎞 MediaVault</h1><span class="sp"></span><input id="q" type="search" placeholder="Search…">
-<button class="pri" onclick="f.click()">＋ Add files</button><button class="danger" onclick="quit()">⏻ Exit</button></header>
+<button class="pri" onclick="f.click()">＋ Add files</button><button onclick="urlOpen()">🔗 Add URL</button><button class="danger" onclick="quit()">⏻ Exit</button></header>
 <nav><button class="on" data-f="all">All</button><button data-f="video">Video</button><button data-f="audio">Audio</button></nav>
 <input id="f" type="file" multiple hidden>
 <div id="grid"></div><div id="toast"></div>
@@ -82,5 +83,29 @@ document.addEventListener('keydown',e=>{if($('#pl').hidden||e.target.tagName=='I
  else if(k=='ArrowUp')v.volume=Math.min(1,v.volume+.1);else if(k=='ArrowDown')v.volume=Math.max(0,v.volume-.1);
  else if(k=='n')step(1);else if(k=='p')step(-1);else if(k=='f')fs();else if(k=='Escape')closeP()});
 if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+const ud=document.createElement('dialog');ud.className='ud';document.body.append(ud);let uAbort=null;
+function urlOpen(){ud.innerHTML=`<p><b>Add from URL</b></p><p class="us">Paste a direct link to an audio or video file (.mp4, .mp3, .webm …). Streaming pages such as YouTube are not supported.</p><input id="uu" placeholder="https://example.com/video.mp4" inputmode="url"><input id="ut" placeholder="Title (optional)"><div id="up" class="us"></div><div><button id="ugo" class="pri">Save to library</button> <button id="uno">Close</button></div>`;
+ ud.showModal();$('#uno').onclick=()=>{uAbort&&uAbort.abort();ud.close()};$('#ugo').onclick=urlGo;$('#uu').focus()}
+async function urlGo(){
+ const u=$('#uu').value.trim(),p=$('#up');let U;
+ try{U=new URL(u);if(!/^https?:$/.test(U.protocol))throw 0}catch(e){p.textContent='Enter a valid http(s) link.';return}
+ uAbort=new AbortController();$('#ugo').disabled=true;p.textContent='Connecting…';
+ try{
+  const r=await fetch(U.href,{signal:uAbort.signal});if(!r.ok)throw new Error('Server replied '+r.status);
+  const ct=(r.headers.get('content-type')||'').split(';')[0].trim().toLowerCase();
+  if(ct.startsWith('text/')||ct.includes('html')||ct.includes('json'))throw new Error('That link is a web page, not a media file. Use a direct file link.');
+  const total=+r.headers.get('content-length')||0,rd=r.body.getReader(),parts=[];let got=0;
+  for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;
+   p.textContent='Downloading… '+mb(got)+(total?' / '+mb(total)+' ('+Math.round(got/total*100)+'%)':'')}
+  const MAP={'video/mp4':'.mp4','video/webm':'.webm','video/ogg':'.ogv','video/quicktime':'.mov','video/x-matroska':'.mkv','audio/mpeg':'.mp3','audio/mp4':'.m4a','audio/aac':'.aac','audio/ogg':'.ogg','audio/wav':'.wav','audio/x-wav':'.wav','audio/flac':'.flac','audio/webm':'.weba'};
+  let name='download';try{name=decodeURIComponent(U.pathname.split('/').pop())||'download'}catch(e){}
+  const ext=(name.match(/\.[A-Za-z0-9]{2,5}$/)||[''])[0].toLowerCase()||MAP[ct]||'.mp4';
+  const blob=new Blob(parts,{type:ct});
+  await tx('readwrite',s=>s.put({id:crypto.randomUUID?crypto.randomUUID():Date.now()+Math.random()+'',title:$('#ut').value.trim()||name.replace(/\.[^.]+$/,'')||'Download',ext,
+   kind:ct.startsWith('audio/')||AUD.test(ext)?'audio':'video',size:blob.size,added:Date.now(),blob}));
+  navigator.storage?.persist?.();ud.close();toast('Saved to library');load();
+ }catch(e){p.textContent=e.name=='AbortError'?'Cancelled.':(/Failed to fetch|NetworkError|Load failed/.test(e.message)?'Could not download. The site may block downloads from other websites (CORS), the link may be http on an https page, or you are offline. Download the file normally and use “Add files” instead.':e.message)}
+ const b=$('#ugo');if(b)b.disabled=false}
+
 load();
 </script></body></html>
