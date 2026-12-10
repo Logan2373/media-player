@@ -47,14 +47,14 @@ const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&qu
 fmt=t=>isFinite(t)?Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0'):'0:00',
 toast=m=>{const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(t._t);t._t=setTimeout(()=>t.style.display='none',3000)};
 const DB=new Promise((res,rej)=>{const r=indexedDB.open('mediavault',1);r.onupgradeneeded=()=>r.result.createObjectStore('m',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
-const tx=async(mode,fn)=>{const d=await DB;return new Promise((res,rej)=>{const t=d.transaction('m',mode),r=fn(t.objectStore('m'));t.oncomplete=()=>res(r&&r.result);t.onerror=()=>rej(t.error)})};
+const tx=async(mode,fn)=>{const d=await DB;return new Promise((res,rej)=>{const t=d.transaction('m',mode),r=fn(t.objectStore('m'));t.oncomplete=()=>res(r&&r.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('Save aborted'))})};
 async function load(){items=(await tx('readonly',s=>s.getAll())).sort((a,b)=>b.added-a.added);render()}
 function render(){view=items.filter(i=>(flt=='all'||i.kind==flt)&&i.title.toLowerCase().includes(q));
 $('#grid').innerHTML=view.map((i,n)=>`<div class="card"><div class="thumb" onclick="play(${n})">${i.kind=='video'?'🎬':'🎵'}<span class="pb">▶</span></div><div class="meta"><b>${esc(i.title)}</b><small>${i.kind} · ${i.ext.slice(1).toUpperCase()} · ${mb(i.size)}</small></div><div class="act"><button onclick="ren('${i.id}')">✎ Edit</button><button onclick="del('${i.id}')">🗑</button></div></div>`).join('')||'<p class="empty">No media yet — click “Add files” or drop files here.</p>'}
 async function up(files){if(!files.length)return;toast('Adding '+files.length+' file(s)…');
- for(const x of files){const ext=(x.name.match(/\.[^.]+$/)||[''])[0].toLowerCase();
+ navigator.storage?.persist?.();for(const x of files){toast('Saving '+x.name+' ('+mb(x.size)+')…');const ext=(x.name.match(/\.[^.]+$/)||[''])[0].toLowerCase();
   try{await tx('readwrite',s=>s.put({id:crypto.randomUUID?crypto.randomUUID():Date.now()+Math.random()+'',title:x.name.replace(/\.[^.]+$/,''),ext:ext||'.bin',
-  kind:x.type.startsWith('audio')||AUD.test(x.name)?'audio':'video',size:x.size,added:Date.now(),blob:x}))}catch(e){toast('Storage full or blocked: '+x.name)}}
+  kind:x.type.startsWith('audio')||AUD.test(x.name)?'audio':'video',size:x.size,added:Date.now(),blob:x}))}catch(e){toast((e&&e.name=='QuotaExceededError'?'Not enough storage for ':'Could not save ')+x.name+' ('+mb(x.size)+')');await new Promise(r=>setTimeout(r,3200))}}
  navigator.storage?.persist?.();load()}
 f.onchange=e=>{up(e.target.files);f.value=''};
 document.addEventListener('dragover',e=>{e.preventDefault();document.body.id='drop'});document.addEventListener('dragleave',()=>document.body.id='');
